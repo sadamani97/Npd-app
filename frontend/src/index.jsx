@@ -5,6 +5,9 @@ import App from './App.jsx';
 import reportWebVitals from './reportWebVitals.jsx';
 import { Provider } from 'react-redux';
 import { store } from './redux/store.jsx';
+import { initSecurityGuard } from './utils/securityGuard';
+
+initSecurityGuard();
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(

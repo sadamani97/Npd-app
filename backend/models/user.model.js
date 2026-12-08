@@ -73,8 +73,48 @@ export const User = sequelize.define("User", {
   },
   electricity_meter_number: DataTypes.STRING,
   photo: {
-    type: DataTypes.TEXT,
+    type: DataTypes.TEXT("long"),
     allowNull: true,
-    comment: "Base64 encoded photo or photo URL"
-  }
+    comment: "Base64 encoded photo or Google Drive URL"
+  },
+  // Google Form 8-Page Application Fields
+  application_number: DataTypes.STRING,
+  application_datetime: DataTypes.STRING,
+  date_of_birth: DataTypes.STRING,
+  marital_status: DataTypes.STRING,
+  whatsapp_number: DataTypes.STRING,
+  address_line1: DataTypes.STRING,
+  street_name: DataTypes.STRING,
+  area: DataTypes.STRING,
+  city: DataTypes.STRING,
+  district: DataTypes.STRING,
+  state: DataTypes.STRING,
+  pincode: DataTypes.STRING,
+  aadhar_number: DataTypes.STRING,
+  aadhar_front_image: DataTypes.TEXT("long"),
+  aadhar_back_image: DataTypes.TEXT("long"),
+  blood_group: DataTypes.STRING,
+  reason_for_stay: DataTypes.STRING,
+  work_college_id_image: DataTypes.TEXT("long"),
+  institution_or_company: DataTypes.STRING,
+  course_or_designation: DataTypes.STRING,
+  year_or_department: DataTypes.STRING,
+  institution_company_address: DataTypes.TEXT,
+  company_contact_number: DataTypes.STRING,
+  has_two_wheeler: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: false
+  },
+  bike_number: DataTypes.STRING,
+  bike_image: DataTypes.TEXT("long"),
+  expected_duration_of_stay: DataTypes.STRING,
+  declaration_accepted: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: false
+  },
+  rules_accepted: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: false
+  },
+  declaration_date: DataTypes.STRING
 });

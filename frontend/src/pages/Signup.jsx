@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useFormik } from "formik";
 import * as Yup from "yup";
@@ -6,14 +6,19 @@ import { useAuth } from "../hooks/useAuth";
 import "../styles/Auth.css";
 import { Button, Input, Alert, Card } from "../components/ui";
 
-// Validation schema using Yup
 const SignupSchema = Yup.object().shape({
-  name: Yup.string()
-    .min(2, "Name must be at least 2 characters")
-    .required("Name is required"),
-  email: Yup.string()
-    .email("Invalid email address format")
-    .required("Email is required"),
+  identifier: Yup.string()
+    .required("Registered Email or Phone Number is required")
+    .test(
+      "email-or-phone",
+      "Must be a valid email or a 10-digit phone number",
+      (value) => {
+        if (!value) return false;
+        const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+        const isPhone = /^\d{10}$/.test(value.replace(/\D/g, ""));
+        return isEmail || isPhone;
+      }
+    ),
   password: Yup.string()
     .min(6, "Password must be at least 6 characters")
     .required("Password is required"),
@@ -25,13 +30,37 @@ const SignupSchema = Yup.object().shape({
 export default function Signup() {
   const [apiError, setApiError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
+  const [tiltStyle, setTiltStyle] = useState({});
+  const cardRef = useRef(null);
   const navigate = useNavigate();
   const { signup, loading } = useAuth();
 
+  const handleMouseMove = (e) => {
+    const el = cardRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const rotateY = ((x / rect.width) - 0.5) * 10;
+    const rotateX = ((y / rect.height) - 0.5) * -10;
+    setTiltStyle({
+      transform: `rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg)`,
+      "--glare-x": `${((x / rect.width) * 100).toFixed(1)}%`,
+      "--glare-y": `${((y / rect.height) * 100).toFixed(1)}%`,
+    });
+  };
+
+  const handleMouseLeave = () => {
+    setTiltStyle({
+      transform: "rotateX(0deg) rotateY(0deg)",
+      "--glare-x": "50%",
+      "--glare-y": "20%",
+    });
+  };
+
   const formik = useFormik({
     initialValues: {
-      name: "",
-      email: "",
+      identifier: "",
       password: "",
       confirmPassword: "",
     },
@@ -39,14 +68,19 @@ export default function Signup() {
     onSubmit: async (values, { resetForm }) => {
       setApiError("");
       setSuccessMsg("");
-      
-      const res = await signup(values.name, values.email, values.password);
+
+      const raw = values.identifier.trim();
+      const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw);
+      const email = isEmail ? raw : "";
+      const phone = isEmail ? "" : raw.replace(/\D/g, "");
+
+      const res = await signup("", email, values.password, phone);
       if (res.success) {
-        setSuccessMsg("🎉 Registered successfully! Redirecting to login...");
+        setSuccessMsg(res.message || "Account activated! Redirecting to login...");
         resetForm();
         setTimeout(() => {
           navigate("/login");
-        }, 2000);
+        }, 1800);
       } else {
         setApiError(res.message);
       }
@@ -55,95 +89,94 @@ export default function Signup() {
 
   return (
     <div className="auth-container">
-      <Card>
-        <h1>hostel</h1>
-        <h2>Resident Signup</h2>
+      <div className="auth-3d-grid" aria-hidden="true" />
+      <div className="auth-orb auth-orb-1" aria-hidden="true" />
+      <div className="auth-orb auth-orb-2" aria-hidden="true" />
+      <div className="auth-orb auth-orb-3" aria-hidden="true" />
+      <div className="auth-3d-shard auth-3d-shard-1" aria-hidden="true" />
+      <div className="auth-3d-shard auth-3d-shard-2" aria-hidden="true" />
 
-        {apiError && <Alert variant="error">{apiError}</Alert>}
-        {successMsg && <Alert variant="success">{successMsg}</Alert>}
-
-        <form onSubmit={formik.handleSubmit}>
-          <Input
-            label="Full Name"
-            type="text"
-            id="name"
-            name="name"
-            value={formik.values.name}
-            onChange={formik.handleChange}
-            onBlur={formik.handleBlur}
-            placeholder="Enter your full name"
-          />
-          {formik.touched.name && formik.errors.name ? (
-            <div className="error-feedback" style={{ color: "#e74c3c", fontSize: "0.8rem", marginTop: "-10px", marginBottom: "15px", textAlign: "left" }}>
-              {formik.errors.name}
+      <div
+        className="auth-stage"
+        ref={cardRef}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+      >
+        <Card className="auth-card" style={tiltStyle}>
+          <div className="auth-card-glare" aria-hidden="true" />
+          <div className="auth-card-inner">
+            <div className="auth-header">
+              <h1>Hostel Management</h1>
+              <h2>Activate Resident Account</h2>
             </div>
-          ) : null}
 
-          <Input
-            label="Email Address"
-            type="email"
-            id="email"
-            name="email"
-            value={formik.values.email}
-            onChange={formik.handleChange}
-            onBlur={formik.handleBlur}
-            placeholder="Enter your email address"
-          />
-          {formik.touched.email && formik.errors.email ? (
-            <div className="error-feedback" style={{ color: "#e74c3c", fontSize: "0.8rem", marginTop: "-10px", marginBottom: "15px", textAlign: "left" }}>
-              {formik.errors.email}
+            {apiError && <Alert variant="danger" className="auth-alert">{apiError}</Alert>}
+            {successMsg && <Alert variant="success" className="auth-alert">{successMsg}</Alert>}
+
+            <form onSubmit={formik.handleSubmit}>
+              <Input
+                label="Registered Email or Phone Number"
+                type="text"
+                id="identifier"
+                name="identifier"
+                value={formik.values.identifier}
+                onChange={formik.handleChange}
+                onBlur={formik.handleBlur}
+                placeholder="Enter your registered email or 10-digit phone"
+              />
+              {formik.touched.identifier && formik.errors.identifier ? (
+                <div className="error-feedback">{formik.errors.identifier}</div>
+              ) : null}
+
+              <Input
+                label="Create Password"
+                type="password"
+                id="password"
+                name="password"
+                value={formik.values.password}
+                onChange={formik.handleChange}
+                onBlur={formik.handleBlur}
+                placeholder="Create a password"
+              />
+              {formik.touched.password && formik.errors.password ? (
+                <div className="error-feedback">{formik.errors.password}</div>
+              ) : null}
+
+              <Input
+                label="Confirm Password"
+                type="password"
+                id="confirmPassword"
+                name="confirmPassword"
+                value={formik.values.confirmPassword}
+                onChange={formik.handleChange}
+                onBlur={formik.handleBlur}
+                placeholder="Confirm your password"
+              />
+              {formik.touched.confirmPassword && formik.errors.confirmPassword ? (
+                <div className="error-feedback">{formik.errors.confirmPassword}</div>
+              ) : null}
+
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={loading || formik.isSubmitting}
+                className="auth-submit-btn"
+              >
+                {loading || formik.isSubmitting ? "Activating..." : "Activate Account"}
+              </Button>
+            </form>
+
+            <div className="auth-footer-help">
+              <p className="signup-link-text">
+                Already activated your account?{" "}
+                <span onClick={() => navigate("/login")} className="auth-link">
+                  Sign In
+                </span>
+              </p>
             </div>
-          ) : null}
-
-          <Input
-            label="Password"
-            type="password"
-            id="password"
-            name="password"
-            value={formik.values.password}
-            onChange={formik.handleChange}
-            onBlur={formik.handleBlur}
-            placeholder="Create a password"
-          />
-          {formik.touched.password && formik.errors.password ? (
-            <div className="error-feedback" style={{ color: "#e74c3c", fontSize: "0.8rem", marginTop: "-10px", marginBottom: "15px", textAlign: "left" }}>
-              {formik.errors.password}
-            </div>
-          ) : null}
-
-          <Input
-            label="Confirm Password"
-            type="password"
-            id="confirmPassword"
-            name="confirmPassword"
-            value={formik.values.confirmPassword}
-            onChange={formik.handleChange}
-            onBlur={formik.handleBlur}
-            placeholder="Confirm your password"
-          />
-          {formik.touched.confirmPassword && formik.errors.confirmPassword ? (
-            <div className="error-feedback" style={{ color: "#e74c3c", fontSize: "0.8rem", marginTop: "-10px", marginBottom: "15px", textAlign: "left" }}>
-              {formik.errors.confirmPassword}
-            </div>
-          ) : null}
-
-          <Button type="submit" variant="primary" disabled={loading || formik.isSubmitting}>
-            {loading || formik.isSubmitting ? "Signing up..." : "Sign Up"}
-          </Button>
-        </form>
-
-        <div className="text-center mt-3" style={{ fontSize: "0.9rem", color: "#666" }}>
-          <p style={{ margin: "5px 0" }}>
-            Already have an account?{" "}
-            <span
-              onClick={() => navigate("/login")}
-              style={{ color: "#3498db", cursor: "pointer", fontWeight: "bold", textDecoration: "underline" }}
-            >
-              Login
-            </span>
-          </p>
-        </div>
-      </Card>
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

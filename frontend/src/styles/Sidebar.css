@@ -1,21 +1,21 @@
 /* src/styles/Sidebar.css - Responsive Mobile-First Sidebar */
 
 :root {
-  --sidebar-bg: #1e1b4b;
-  --sidebar-bg-dark: #18153d;
-  --sidebar-text: #c7d2fe;
-  --sidebar-text-active: #ffffff;
-  --sidebar-hover-bg: rgba(255, 255, 255, 0.08);
-  --sidebar-active-bg: #4f46e5;
-  --sidebar-active-shadow: 0 4px 14px rgba(79, 70, 229, 0.35);
-  --sidebar-border: rgba(255, 255, 255, 0.08);
-  --sidebar-badge-bg: rgba(255, 255, 255, 0.08);
-  --sidebar-badge-border: rgba(255, 255, 255, 0.14);
+  --sidebar-bg: #0b1120;
+  --sidebar-bg-dark: #060a14;
+  --sidebar-text: #94a3b8;
+  --sidebar-text-active: #f8fafc;
+  --sidebar-hover-bg: rgba(56, 189, 248, 0.08);
+  --sidebar-active-bg: rgba(56, 189, 248, 0.14);
+  --sidebar-active-shadow: inset 3px 0 0 #38bdf8;
+  --sidebar-border: rgba(148, 163, 184, 0.14);
+  --sidebar-badge-bg: rgba(56, 189, 248, 0.1);
+  --sidebar-badge-border: rgba(56, 189, 248, 0.28);
   --sidebar-logout-bg: #dc2626;
   --sidebar-logout-hover: #b91c1c;
-  --sidebar-scroll-track: #1e1b4b;
-  --sidebar-scroll-thumb: rgba(255, 255, 255, 0.16);
-  --sidebar-scroll-thumb-hover: rgba(255, 255, 255, 0.3);
+  --sidebar-scroll-track: #0b1120;
+  --sidebar-scroll-thumb: rgba(148, 163, 184, 0.2);
+  --sidebar-scroll-thumb-hover: rgba(148, 163, 184, 0.35);
 }
 
 /* Sidebar Container (Mobile Default: 320px - 767px) */
@@ -126,23 +126,27 @@
 
 .sidebar-header h1 {
   margin: 0;
-  font-size: 1.25rem;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 1.15rem;
   font-weight: 700;
-  letter-spacing: -0.5px;
-  color: #ffffff;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #f8fafc;
 }
 
 .user-role-badge {
   background: var(--sidebar-badge-bg);
-  padding: 6px 12px;
-  border-radius: 20px;
+  padding: 5px 10px;
+  border-radius: 4px;
   text-align: center;
-  font-size: 0.75rem;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.72rem;
   font-weight: 600;
   margin: 12px 14px 4px;
-  color: #e0e7ff;
+  color: #38bdf8;
   border: 1px solid var(--sidebar-badge-border);
-  letter-spacing: 0.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .sidebar-nav {
@@ -160,11 +164,13 @@
   padding: 10px 14px;
   color: var(--sidebar-text);
   text-decoration: none;
-  border-radius: 8px;
+  border-radius: 6px;
   border: none;
   background: transparent;
-  font-size: 0.9rem;
+  font-family: "Space Grotesk", "IBM Plex Sans", sans-serif;
+  font-size: 0.88rem;
   font-weight: 500;
+  letter-spacing: 0.01em;
   cursor: pointer;
   width: 100%;
   text-align: left;

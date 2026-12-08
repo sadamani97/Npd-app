@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useFormik } from "formik";
 import * as Yup from "yup";
@@ -24,35 +24,47 @@ const LoginSchema = Yup.object().shape({
     .required("Password is required"),
 });
 
-const DEMO_ACCOUNTS = {
-  admin: {
-    label: "👨‍💼 Hostel Admin",
-    email: "admin@hostel.com",
-    password: "admin123"
-  },
-  resident: {
-    label: "👤 Resident",
-    email: "user@hostel.com",
-    password: "user1234"
-  },
-  superadmin: {
-    label: "🛡️ SuperAdmin",
-    email: "superadmin@hostel.com",
-    password: "superadmin123"
-  }
-};
-
 export default function Login({ setIsAuthenticated }) {
   const [apiError, setApiError] = useState("");
-  const [selectedRole, setSelectedRole] = useState("admin");
+  const [showLaunch, setShowLaunch] = useState(true);
+  const [tiltStyle, setTiltStyle] = useState({});
+  const cardRef = useRef(null);
   const navigate = useNavigate();
 
   const { login, getRedirectPath, loading } = useAuth();
 
+  useEffect(() => {
+    const timer = setTimeout(() => setShowLaunch(false), 1400);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const handleMouseMove = (e) => {
+    const el = cardRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const rotateY = ((x / rect.width) - 0.5) * 10;
+    const rotateX = ((y / rect.height) - 0.5) * -10;
+    setTiltStyle({
+      transform: `rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg)`,
+      "--glare-x": `${((x / rect.width) * 100).toFixed(1)}%`,
+      "--glare-y": `${((y / rect.height) * 100).toFixed(1)}%`,
+    });
+  };
+
+  const handleMouseLeave = () => {
+    setTiltStyle({
+      transform: "rotateX(0deg) rotateY(0deg)",
+      "--glare-x": "50%",
+      "--glare-y": "20%",
+    });
+  };
+
   const formik = useFormik({
     initialValues: {
-      email: DEMO_ACCOUNTS.admin.email,
-      password: DEMO_ACCOUNTS.admin.password,
+      email: "",
+      password: "",
     },
     validationSchema: LoginSchema,
     onSubmit: async (values) => {
@@ -69,115 +81,113 @@ export default function Login({ setIsAuthenticated }) {
     },
   });
 
-  const handleSelectRole = (roleKey) => {
-    setSelectedRole(roleKey);
-    setApiError("");
-    const account = DEMO_ACCOUNTS[roleKey];
-    if (account) {
-      formik.setFieldValue("email", account.email);
-      formik.setFieldValue("password", account.password);
-    }
-  };
-
   return (
     <div className="auth-container">
-      <Card className="auth-card">
-        <div className="auth-header">
-          <h1>Hostel Management</h1>
-          <h2>Account Portal Login</h2>
-        </div>
-
-        {/* Quick Role Switcher Tabs */}
-        <div className="auth-role-tabs">
-          <button
-            type="button"
-            className={`role-tab-btn ${selectedRole === "admin" ? "active" : ""}`}
-            onClick={() => handleSelectRole("admin")}
-          >
-            Admin
-          </button>
-          <button
-            type="button"
-            className={`role-tab-btn ${selectedRole === "resident" ? "active" : ""}`}
-            onClick={() => handleSelectRole("resident")}
-          >
-            Resident
-          </button>
-          <button
-            type="button"
-            className={`role-tab-btn ${selectedRole === "superadmin" ? "active" : ""}`}
-            onClick={() => handleSelectRole("superadmin")}
-          >
-            SuperAdmin
-          </button>
-        </div>
-
-        {apiError && (
-          <Alert variant="danger" className="auth-alert">
-            {apiError}
-          </Alert>
-        )}
-
-        <form onSubmit={formik.handleSubmit}>
-          <Input
-            label="Email or Phone Number"
-            type="text"
-            id="email"
-            name="email"
-            value={formik.values.email}
-            onChange={formik.handleChange}
-            onBlur={formik.handleBlur}
-            placeholder="Enter email or 10-digit phone"
-          />
-          {formik.touched.email && formik.errors.email ? (
-            <div className="error-feedback">
-              {formik.errors.email}
+      {showLaunch && (
+        <div className="auth-launch-overlay" aria-hidden="true">
+          <div className="launch-cube-wrap">
+            <div className="launch-cube">
+              <div className="launch-cube-face front" />
+              <div className="launch-cube-face back" />
+              <div className="launch-cube-face right" />
+              <div className="launch-cube-face left" />
+              <div className="launch-cube-face top" />
+              <div className="launch-cube-face bottom" />
             </div>
-          ) : null}
-
-          <Input
-            label="Password"
-            type="password"
-            id="password"
-            name="password"
-            value={formik.values.password}
-            onChange={formik.handleChange}
-            onBlur={formik.handleBlur}
-            placeholder="Enter password"
-          />
-          {formik.touched.password && formik.errors.password ? (
-            <div className="error-feedback">
-              {formik.errors.password}
-            </div>
-          ) : null}
-
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={loading || formik.isSubmitting}
-            className="auth-submit-btn"
-          >
-            {loading || formik.isSubmitting ? "Logging in..." : `Login as ${selectedRole.toUpperCase()}`}
-          </Button>
-        </form>
-
-        <div className="auth-footer-help">
-          <div className="demo-credentials-box">
-            <span className="demo-label">Demo Credentials:</span>
-            <code>{formik.values.email}</code> | <code>{formik.values.password}</code>
           </div>
-
-          <p className="signup-link-text">
-            Don't have an account?{" "}
-            <span
-              onClick={() => navigate("/signup")}
-              className="auth-link"
-            >
-              Sign Up as Resident
-            </span>
-          </p>
+          <div className="launch-title">Hostel Management</div>
+          <div className="launch-subtitle">Launching Portal</div>
+          <div className="launch-progress-track">
+            <div className="launch-progress-bar" />
+          </div>
         </div>
-      </Card>
+      )}
+
+      {/* 3D Perspective Background Elements */}
+      <div className="auth-3d-grid" aria-hidden="true" />
+      <div className="auth-orb auth-orb-1" aria-hidden="true" />
+      <div className="auth-orb auth-orb-2" aria-hidden="true" />
+      <div className="auth-orb auth-orb-3" aria-hidden="true" />
+      <div className="auth-3d-shard auth-3d-shard-1" aria-hidden="true" />
+      <div className="auth-3d-shard auth-3d-shard-2" aria-hidden="true" />
+
+      <div
+        className="auth-stage"
+        ref={cardRef}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+      >
+        <Card className="auth-card" style={tiltStyle}>
+          <div className="auth-card-glare" aria-hidden="true" />
+          <div className="auth-card-inner">
+            <div className="auth-header">
+              <h1>Hostel Management</h1>
+              <h2>Sign in to your account</h2>
+            </div>
+
+            {apiError && (
+              <Alert variant="danger" className="auth-alert">
+                {apiError}
+              </Alert>
+            )}
+
+            <form onSubmit={formik.handleSubmit}>
+              <Input
+                label="Email or Phone Number"
+                type="text"
+                id="email"
+                name="email"
+                value={formik.values.email}
+                onChange={formik.handleChange}
+                onBlur={formik.handleBlur}
+                placeholder="Enter email or 10-digit phone"
+              />
+              {formik.touched.email && formik.errors.email ? (
+                <div className="error-feedback">
+                  {formik.errors.email}
+                </div>
+              ) : null}
+
+              <Input
+                label="Password"
+                type="password"
+                id="password"
+                name="password"
+                value={formik.values.password}
+                onChange={formik.handleChange}
+                onBlur={formik.handleBlur}
+                placeholder="Enter password"
+              />
+              {formik.touched.password && formik.errors.password ? (
+                <div className="error-feedback">
+                  {formik.errors.password}
+                </div>
+              ) : null}
+
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={loading || formik.isSubmitting}
+                className="auth-submit-btn"
+              >
+                {loading || formik.isSubmitting ? "Signing in..." : "Sign In"}
+              </Button>
+            </form>
+
+            <div className="auth-footer-help">
+              <p className="signup-link-text">
+                Don't have an account?{" "}
+                <span
+                  onClick={() => navigate("/signup")}
+                  className="auth-link"
+                >
+                  Sign Up
+                </span>
+              </p>
+            </div>
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

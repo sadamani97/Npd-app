@@ -1,3 +1,4 @@
+import { Op } from "sequelize";
 import { User } from "../models/user.model.js";
 import { VacatedUser } from "../models/vacateduser.model.js";
 import { Room } from "../models/room.model.js";
@@ -13,6 +14,58 @@ import {
 } from "../utils/roomSync.js";
 import { getHostelFilter } from "../middlewares/hostelIsolation.middleware.js";
 import bcrypt from "bcryptjs";
+
+const IMAGE_UPLOAD_FIELDS = new Set([
+  "photo",
+  "aadhar_front_image",
+  "aadhar_back_image",
+  "work_college_id_image",
+  "bike_image"
+]);
+
+const extractUploadedImages = (req) => {
+  const images = {};
+  const files = Array.isArray(req.files) ? req.files : (req.file ? [req.file] : []);
+  for (const file of files) {
+    if (!file?.buffer) continue;
+    const field = IMAGE_UPLOAD_FIELDS.has(file.fieldname) ? file.fieldname : "photo";
+    images[field] = `data:${file.mimetype};base64,${file.buffer.toString("base64")}`;
+  }
+  return images;
+};
+
+const parseBooleanFlag = (val, fallback = false) => {
+  if (val === undefined || val === null || val === "") return fallback;
+  if (typeof val === "boolean") return val;
+  const normalized = String(val).trim().toLowerCase();
+  if (["true", "yes", "1", "y", "agree", "accepted"].includes(normalized)) return true;
+  if (["false", "no", "0", "n"].includes(normalized)) return false;
+  return fallback;
+};
+
+const normalizeSharingToRoomType = (val, fallback = "DOUBLE_SHARE") => {
+  if (!val) return fallback;
+  const s = String(val).trim().toUpperCase();
+  if (s === "1" || s.includes("SINGLE")) return "SINGLE_SHARE";
+  if (s === "2" || s.includes("DOUBLE")) return "DOUBLE_SHARE";
+  if (s === "3" || s.includes("TRIPLE")) return "TRIPLE_SHARE";
+  if (s === "4" || s.includes("FOUR")) return "FOUR_SHARE";
+  if (s === "5" || s.includes("FIVE")) return "FIVE_SHARE";
+  if (s === "6" || s.includes("SIX")) return "SIX_SHARE";
+  return normalizeRoomType(val);
+};
+
+const inferOccupationFromReason = (reason, fallback = null) => {
+  if (!reason) return fallback;
+  const r = String(reason).trim().toLowerCase();
+  if (r.includes("educat") || r.includes("study") || r.includes("student") || r.includes("college") || r.includes("school")) {
+    return "STUDYING";
+  }
+  if (r.includes("work") || r.includes("job") || r.includes("intern") || r.includes("employ")) {
+    return "WORKING";
+  }
+  return fallback;
+};
 
 const validateRoomDetailsMatch = async (blockNumber, roomNumber, roomType, acStatus) => {
   if (!blockNumber || !roomNumber) return null;
@@ -109,12 +162,17 @@ export const addUser = async (req, res) => {
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Handle photo upload
-    let photoData = null;
-    const uploadedFile = req.file || (Array.isArray(req.files) ? req.files[0] : null);
-    if (uploadedFile) {
-      const base64Photo = uploadedFile.buffer.toString("base64");
-      photoData = `data:${uploadedFile.mimetype};base64,${base64Photo}`;
+    // Handle multi-field image uploads
+    const uploadedImages = extractUploadedImages(req);
+    const cleanedOtherData = { ...otherData };
+    if (cleanedOtherData.has_two_wheeler !== undefined) {
+      cleanedOtherData.has_two_wheeler = parseBooleanFlag(cleanedOtherData.has_two_wheeler, false);
+    }
+    if (cleanedOtherData.declaration_accepted !== undefined) {
+      cleanedOtherData.declaration_accepted = parseBooleanFlag(cleanedOtherData.declaration_accepted, false);
+    }
+    if (cleanedOtherData.rules_accepted !== undefined) {
+      cleanedOtherData.rules_accepted = parseBooleanFlag(cleanedOtherData.rules_accepted, false);
     }
 
     const user = await User.create({
@@ -126,8 +184,8 @@ export const addUser = async (req, res) => {
       room_number: normalizedRoom,
       room_type: normalizedRoomType,
       ac_status: normalizedAcStatus,
-      photo: photoData,
-      ...otherData,
+      ...cleanedOtherData,
+      ...uploadedImages,
       hostel_id: req.user.hostel_id || otherData.hostel_id || null,
       status: "ACTIVE"
     });
@@ -363,10 +421,16 @@ export const updateUser = async (req, res) => {
       updates.ac_status = normalizeAcStatus(updates.ac_status);
     }
 
-    const uploadedFile = req.file || (Array.isArray(req.files) ? req.files[0] : null);
-    if (uploadedFile) {
-      const base64Photo = uploadedFile.buffer.toString("base64");
-      updates.photo = `data:${uploadedFile.mimetype};base64,${base64Photo}`;
+    const uploadedImages = extractUploadedImages(req);
+    Object.assign(updates, uploadedImages);
+    if (updates.has_two_wheeler !== undefined) {
+      updates.has_two_wheeler = parseBooleanFlag(updates.has_two_wheeler, user.has_two_wheeler);
+    }
+    if (updates.declaration_accepted !== undefined) {
+      updates.declaration_accepted = parseBooleanFlag(updates.declaration_accepted, user.declaration_accepted);
+    }
+    if (updates.rules_accepted !== undefined) {
+      updates.rules_accepted = parseBooleanFlag(updates.rules_accepted, user.rules_accepted);
     }
 
     const nextData = {
@@ -546,5 +610,158 @@ export const deleteUser = async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/**
+ * Webhook endpoint for Google Forms (via Google Apps Script) to create or update resident details.
+ * Protected by GOOGLE_FORM_WEBHOOK_SECRET. Residents created here have password = null until they
+ * activate their account on the Signup page using their registered email or phone number.
+ */
+export const syncGoogleFormResident = async (req, res) => {
+  try {
+    const expectedSecret = process.env.GOOGLE_FORM_WEBHOOK_SECRET;
+    const providedSecret = req.headers["x-webhook-secret"] || req.body?.webhook_secret;
+
+    if (!expectedSecret || providedSecret !== expectedSecret) {
+      return res.status(401).json({ success: false, message: "Unauthorized webhook request" });
+    }
+
+    const body = req.body || {};
+    const cleanName = body.name ? String(body.name).trim() : "";
+    const cleanEmail = body.email ? String(body.email).trim().toLowerCase() : null;
+    const cleanPhone = body.phone ? String(body.phone).replace(/\s+/g, "").trim() : null;
+
+    if (!cleanName || (!cleanEmail && !cleanPhone)) {
+      return res.status(400).json({
+        success: false,
+        message: "Name and at least one of email or phone number are required"
+      });
+    }
+
+    const lookupConditions = [];
+    if (cleanEmail) lookupConditions.push({ email: cleanEmail });
+    if (cleanPhone) lookupConditions.push({ phone: cleanPhone });
+
+    let resident = await User.findOne({ where: { [Op.or]: lookupConditions } });
+
+    const normalizedBlock = body.block_number ? String(body.block_number).trim() : resident?.block_number || null;
+    const normalizedRoom = body.room_number ? String(body.room_number).trim() : resident?.room_number || null;
+    const normalizedFloor = body.floor_number
+      ? String(body.floor_number).trim()
+      : (normalizedRoom ? inferFloorNumber(normalizedRoom) : resident?.floor_number || null);
+
+    const reasonForStay = body.reason_for_stay ?? resident?.reason_for_stay ?? null;
+    const inferredOccupation = body.occupation && ["WORKING", "STUDYING"].includes(String(body.occupation).toUpperCase())
+      ? String(body.occupation).toUpperCase()
+      : inferOccupationFromReason(reasonForStay, resident?.occupation || null);
+
+    const institutionOrCompany = body.institution_or_company ?? resident?.institution_or_company ?? null;
+
+    const payload = {
+      name: cleanName,
+      email: cleanEmail || resident?.email || null,
+      phone: cleanPhone || resident?.phone || null,
+      whatsapp_number: body.whatsapp_number ? String(body.whatsapp_number).replace(/\s+/g, "").trim() : (resident?.whatsapp_number || null),
+      application_number: body.application_number ?? resident?.application_number ?? null,
+      application_datetime: body.application_datetime ?? resident?.application_datetime ?? null,
+      date_of_birth: body.date_of_birth ?? resident?.date_of_birth ?? null,
+      marital_status: body.marital_status ?? resident?.marital_status ?? null,
+      photo: body.photo ?? resident?.photo ?? null,
+
+      // Room Details
+      block_number: normalizedBlock,
+      floor_number: normalizedFloor,
+      room_number: normalizedRoom,
+      room_type: normalizeSharingToRoomType(body.sharing || body.room_type, resident?.room_type || "DOUBLE_SHARE"),
+      ac_status: body.ac_status ? normalizeAcStatus(body.ac_status) : (resident?.ac_status || "NON_AC"),
+      expected_duration_of_stay: body.expected_duration_of_stay ?? resident?.expected_duration_of_stay ?? null,
+
+      // Family & Guardian
+      father_name: body.father_name ?? resident?.father_name ?? null,
+      father_phone: body.father_phone ?? body.parent_phone ?? resident?.father_phone ?? null,
+      mother_name: body.mother_name ?? resident?.mother_name ?? null,
+      emergency_name: body.emergency_name ?? resident?.emergency_name ?? null,
+      emergency_phone: body.emergency_phone ?? resident?.emergency_phone ?? null,
+      guardian_name: body.guardian_name ?? resident?.guardian_name ?? null,
+      guardian_phone: body.guardian_phone ?? resident?.guardian_phone ?? null,
+
+      // Address
+      address_line1: body.address_line1 ?? resident?.address_line1 ?? null,
+      street_name: body.street_name ?? resident?.street_name ?? null,
+      area: body.area ?? resident?.area ?? null,
+      city: body.city ?? resident?.city ?? null,
+      district: body.district ?? resident?.district ?? null,
+      state: body.state ?? resident?.state ?? null,
+      pincode: body.pincode ?? resident?.pincode ?? null,
+
+      // ID, Blood Group & Work/Education
+      aadhar_number: body.aadhar_number ?? resident?.aadhar_number ?? null,
+      aadhar_front_image: body.aadhar_front_image ?? resident?.aadhar_front_image ?? null,
+      aadhar_back_image: body.aadhar_back_image ?? resident?.aadhar_back_image ?? null,
+      blood_group: body.blood_group ?? resident?.blood_group ?? null,
+      reason_for_stay: reasonForStay,
+      work_college_id_image: body.work_college_id_image ?? resident?.work_college_id_image ?? null,
+      institution_or_company: institutionOrCompany,
+      course_or_designation: body.course_or_designation ?? resident?.course_or_designation ?? null,
+      year_or_department: body.year_or_department ?? resident?.year_or_department ?? null,
+      institution_company_address: body.institution_company_address ?? resident?.institution_company_address ?? null,
+      company_contact_number: body.company_contact_number ?? resident?.company_contact_number ?? null,
+      occupation: inferredOccupation,
+      company_name: body.company_name ?? (inferredOccupation === "WORKING" ? institutionOrCompany : resident?.company_name) ?? null,
+      college_name: body.college_name ?? (inferredOccupation === "STUDYING" ? institutionOrCompany : resident?.college_name) ?? null,
+
+      // Two Wheeler
+      has_two_wheeler: body.has_two_wheeler !== undefined
+        ? parseBooleanFlag(body.has_two_wheeler, false)
+        : (resident?.has_two_wheeler ?? false),
+      bike_number: body.bike_number ?? resident?.bike_number ?? null,
+      bike_image: body.bike_image ?? resident?.bike_image ?? null,
+
+      // Declaration & Rules
+      declaration_accepted: body.declaration_accepted !== undefined
+        ? parseBooleanFlag(body.declaration_accepted, false)
+        : (resident?.declaration_accepted ?? false),
+      rules_accepted: body.rules_accepted !== undefined
+        ? parseBooleanFlag(body.rules_accepted, false)
+        : (resident?.rules_accepted ?? false),
+      declaration_date: body.declaration_date ?? resident?.declaration_date ?? null,
+
+      hostel_id: body.hostel_id ?? resident?.hostel_id ?? null,
+      status: "ACTIVE"
+    };
+
+    let created = false;
+    if (resident) {
+      await resident.update(payload);
+    } else {
+      resident = await User.create({
+        ...payload,
+        role: "USER",
+        password: null,
+        is_phone_verified: false
+      });
+      created = true;
+    }
+
+    if (normalizedBlock && normalizedRoom) {
+      await refreshRoomStatus(normalizedBlock, normalizedRoom);
+    }
+
+    return res.status(created ? 201 : 200).json({
+      success: true,
+      message: created ? "Resident created from Google Form" : "Resident updated from Google Form",
+      data: {
+        id: resident.id,
+        name: resident.name,
+        email: resident.email,
+        phone: resident.phone,
+        block_number: resident.block_number,
+        room_number: resident.room_number
+      }
+    });
+  } catch (err) {
+    console.error("Google Form sync error:", err);
+    return res.status(500).json({ success: false, message: err.message });
   }
 };

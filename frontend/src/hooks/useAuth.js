@@ -29,11 +29,11 @@ export function useAuth() {
 
 
 
-  const signup = async (name, email, password) => {
+  const signup = async (name, email, password, phone = "") => {
     try {
-      const resultAction = await dispatch(registerUser({ name, email, password }));
+      const resultAction = await dispatch(registerUser({ name, email, phone, password }));
       if (registerUser.fulfilled.match(resultAction)) {
-        return { success: true, message: resultAction.payload?.msg || "Registered successfully!" };
+        return { success: true, message: resultAction.payload?.msg || resultAction.payload?.message || "Registered successfully!" };
       } else {
         return { success: false, message: resultAction.payload || "Registration failed" };
       }

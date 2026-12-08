@@ -78,11 +78,12 @@ export const loginUser = createAsyncThunk(
 // Async thunk for user registration/signup
 export const registerUser = createAsyncThunk(
   "auth/registerUser",
-  async ({ name, email, password }, { rejectWithValue }) => {
+  async ({ name, email, phone, password }, { rejectWithValue }) => {
     try {
       const res = await API.post("/auth/register", {
         name,
         email,
+        phone,
         password,
         role: "USER"
       });

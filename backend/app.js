@@ -14,6 +14,7 @@ import foodMenuRoutes from "./routes/foodMenu.routes.js";
 import foodConfirmationRoutes from "./routes/foodConfirmation.routes.js";
 import superAdminRoutes from "./routes/superAdmin.routes.js";
 import { errorHandler } from "./middlewares/error.middleware.js";
+import { securityHeaders, authRateLimiter, apiRateLimiter } from "./middlewares/security.middleware.js";
 
 // Import centralized models and associations
 import {
@@ -31,6 +32,8 @@ import {
 } from "./models/index.js";
 
 const app = express();
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
 
 const defaultAllowedOrigins = [
   "http://localhost",
@@ -87,9 +90,11 @@ const corsOptions = {
   allowedHeaders: ["Content-Type", "Authorization"]
 };
 
+app.use(securityHeaders);
 app.use(cors(corsOptions));
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+app.use("/api", apiRateLimiter);
 
 // Debug logging middleware
 app.use((req, res, next) => {
@@ -105,7 +110,7 @@ app.get("/api/health", (req, res) => {
 });
 
 // Routes
-app.use("/api/auth", authRoutes);
+app.use("/api/auth", authRateLimiter, authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/complaints", complaintRoutes);
 app.use("/api/circulars", circularRoutes);
@@ -119,7 +124,7 @@ app.use("/api/super-admin", superAdminRoutes);
 
 // Compatibility aliases for deployments that configure the backend origin
 // without /api. Canonical routes remain under /api.
-app.use("/auth", authRoutes);
+app.use("/auth", authRateLimiter, authRoutes);
 app.use("/users", userRoutes);
 app.use("/complaints", complaintRoutes);
 app.use("/circulars", circularRoutes);

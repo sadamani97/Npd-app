@@ -8,11 +8,15 @@ import {
   getVacatedUsers,
   vacateUser,
   updateUser,
-  deleteUser
+  deleteUser,
+  syncGoogleFormResident
 } from "../controllers/resident.controller.js";
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
+
+// Google Form webhook sync (protected by x-webhook-secret)
+router.post("/google-form-sync", syncGoogleFormResident);
 
 // Admin routes
 router.post("/", protect, isAdmin, upload.any(), addUser);

@@ -49,40 +49,74 @@ export const register = async (req, res) => {
   try {
     const { name, email, password, phone } = req?.body || {};
 
-    if (!name || !email || !password) {
-      return errorResponse(res, "Name, email, and password are required", 400);
+    const rawIdentifier = email ? String(email).trim() : "";
+    const isEmailFormat = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawIdentifier);
+    const digitsOnlyFromEmail = rawIdentifier.replace(/\D/g, "");
+    const isPhoneInEmailField = !isEmailFormat && /^\d{10}$/.test(digitsOnlyFromEmail);
+
+    const cleanEmail = isEmailFormat ? rawIdentifier.toLowerCase() : null;
+    const cleanPhone = phone
+      ? String(phone).replace(/\s+/g, "").trim()
+      : (isPhoneInEmailField ? digitsOnlyFromEmail : null);
+
+    if ((!cleanEmail && !cleanPhone) || !password) {
+      return errorResponse(res, "Registered email or phone number and password are required", 400);
     }
 
-    // Check if user already exists
-    const existingUser = await User.findOne({
+    if (String(password).length < 6) {
+      return errorResponse(res, "Password must be at least 6 characters", 400);
+    }
+
+    const lookupConditions = [];
+    if (cleanEmail) lookupConditions.push({ email: cleanEmail });
+    if (cleanPhone) lookupConditions.push({ phone: cleanPhone });
+
+    // Resident must already exist in resident records (added by Admin or synced via Google Form)
+    const existingResident = await User.findOne({
       where: {
-        [Op.or]: [
-          { email: email?.trim()?.toLowerCase() },
-          ...(phone ? [{ phone: phone?.trim() }] : [])
-        ]
+        role: "USER",
+        [Op.or]: lookupConditions
       }
     });
 
-    if (existingUser) {
-      return errorResponse(res, "User with this email or phone already exists", 400);
+    if (!existingResident) {
+      return errorResponse(
+        res,
+        "Your email or phone number is not in the hostel resident records. Please submit the resident form or contact your hostel admin.",
+        403
+      );
+    }
+
+    if (existingResident.password) {
+      return errorResponse(
+        res,
+        "This resident account is already registered. Please sign in with your password.",
+        400
+      );
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    const user = await User.create({
-      name: name?.trim(),
-      email: email?.trim()?.toLowerCase(),
-      phone: phone?.trim() || null,
+    await existingResident.update({
+      name: name?.trim() || existingResident.name,
+      email: existingResident.email || cleanEmail,
+      phone: existingResident.phone || cleanPhone,
       password: hashedPassword,
-      role: "USER",
-      status: "ACTIVE"
+      is_phone_verified: true,
+      status: existingResident.status || "ACTIVE"
     });
 
     return successResponse(
       res,
-      "Registered successfully",
-      { id: user.id, name: user.name, email: user.email, role: user.role },
-      201
+      "Account activated successfully! You can now sign in.",
+      {
+        id: existingResident.id,
+        name: existingResident.name,
+        email: existingResident.email,
+        phone: existingResident.phone,
+        role: existingResident.role
+      },
+      200
     );
   } catch (err) {
     console.error("Registration error:", err);
@@ -104,8 +138,16 @@ export const login = async (req, res) => {
 
     const cleanIdentifier = String(email).trim().toLowerCase();
 
-    // Check if this is the superadmin logging in via standard endpoint
-    if (cleanIdentifier === "superadmin@hostel.com") {
+    // Check if this is a SuperAdmin logging in via standard endpoint
+    const superAdminMatch = await SuperAdmin.findOne({
+      where: {
+        [Op.or]: [
+          { email: cleanIdentifier },
+          { phone: String(email).trim() }
+        ]
+      }
+    });
+    if (superAdminMatch) {
       return superAdminLogin(req, res);
     }
 
@@ -120,6 +162,14 @@ export const login = async (req, res) => {
 
     if (!user) {
       return errorResponse(res, "Account not found with this email or phone", 404);
+    }
+
+    if (!user.password) {
+      return errorResponse(
+        res,
+        "Your account is not activated yet. Please complete Sign Up first using your registered email or phone number.",
+        400
+      );
     }
 
     const isMatch = await bcrypt.compare(password, user?.password || "");
