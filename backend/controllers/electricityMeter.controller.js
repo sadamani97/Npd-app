@@ -22,10 +22,26 @@ export const getMetersByBlock = async (req, res) => {
       order: [['floor_number', 'ASC'], ['room_number', 'ASC']]
     });
 
+    const activeResidents = await User.findAll({
+      where: {
+        block_number: blockNumber,
+        status: "ACTIVE"
+      },
+      attributes: ["id", "name", "room_number", "join_date", "electricity_charges"]
+    });
+
+    const enrichedMeters = meters.map((m) => {
+      const json = m.toJSON();
+      json.occupants = activeResidents.filter(
+        (r) => String(r.room_number) === String(m.room_number)
+      );
+      return json;
+    });
+
     res.status(200).json({
       success: true,
       block_number: blockNumber,
-      data: meters
+      data: enrichedMeters
     });
   } catch (err) {
     res.status(500).json({
@@ -64,7 +80,7 @@ export const getMeterDetails = async (req, res) => {
 export const recordMeterReading = async (req, res) => {
   try {
     const { meterId } = req.params;
-    const { current_reading, rate_per_unit, reading_date } = req.body;
+    const { current_reading, previous_reading, rate_per_unit, reading_date } = req.body;
 
     const meter = await ElectricityMeter.findByPk(meterId);
     if (!meter) {
@@ -78,24 +94,35 @@ export const recordMeterReading = async (req, res) => {
     if (isNaN(currentReading)) {
       return res.status(400).json({
         success: false,
-        message: "Current reading must be a valid number"
+        message: "Present month reading must be a valid number"
       });
     }
 
-    const previousReading = Number(meter.current_reading || 0);
+    const hasExplicitPrev = previous_reading !== undefined && previous_reading !== null && previous_reading !== "";
+    const previousReading = hasExplicitPrev
+      ? Number(previous_reading)
+      : Number(meter.current_reading || 0);
+
+    if (isNaN(previousReading)) {
+      return res.status(400).json({
+        success: false,
+        message: "Previous month reading must be a valid number"
+      });
+    }
+
     if (currentReading < previousReading) {
       return res.status(400).json({
         success: false,
-        message: "Current reading must be greater than or equal to previous reading"
+        message: "Present month reading must be greater than or equal to previous month reading"
       });
     }
 
     const prevReadingDate = meter.last_reading_date ? new Date(meter.last_reading_date) : null;
     const unitsConsumed = currentReading - previousReading;
-    const rate = Number(rate_per_unit ?? meter.rate_per_unit ?? 0);
+    const rate = Number(rate_per_unit ?? meter.rate_per_unit ?? 15);
     const monthlyCharge = unitsConsumed * rate;
 
-    meter.previous_reading = meter.current_reading;
+    meter.previous_reading = previousReading;
     meter.current_reading = currentReading;
     meter.units_consumed = unitsConsumed;
     meter.rate_per_unit = rate;
@@ -374,7 +401,7 @@ export const createMeter = async (req, res) => {
       block_number,
       floor_number,
       room_number,
-      rate_per_unit: rate_per_unit || 14.00,
+      rate_per_unit: rate_per_unit || 15.00,
       status: "ACTIVE"
     });
 

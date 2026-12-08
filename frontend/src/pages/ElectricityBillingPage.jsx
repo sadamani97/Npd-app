@@ -21,7 +21,7 @@ export default function ElectricityBillingPage() {
   const [loading, setLoading] = useState(true);
   const [savingMeterId, setSavingMeterId] = useState(null);
   const [error, setError] = useState("");
-  const [meterForm, setMeterForm] = useState({ current_reading: "", rate_per_unit: "14" });
+  const [meterForm, setMeterForm] = useState({ previous_reading: "", current_reading: "", rate_per_unit: "15" });
   const [editingMeterId, setEditingMeterId] = useState(null);
 
   const fetchBlocks = async () => {
@@ -87,8 +87,9 @@ export default function ElectricityBillingPage() {
   const beginEditingMeter = (meter) => {
     setEditingMeterId(meter.id);
     setMeterForm({
+      previous_reading: meter.current_reading ?? meter.previous_reading ?? "0",
       current_reading: meter.current_reading || "",
-      rate_per_unit: meter.rate_per_unit || "14",
+      rate_per_unit: meter.rate_per_unit || "15",
       reading_date: meter.last_reading_date
         ? new Date(meter.last_reading_date).toISOString().slice(0, 10)
         : new Date().toISOString().slice(0, 10)
@@ -98,7 +99,7 @@ export default function ElectricityBillingPage() {
 
   const cancelEditing = () => {
     setEditingMeterId(null);
-    setMeterForm({ current_reading: "", rate_per_unit: "14" });
+    setMeterForm({ previous_reading: "", current_reading: "", rate_per_unit: "15" });
     setError("");
   };
 
@@ -112,8 +113,9 @@ export default function ElectricityBillingPage() {
       setSavingMeterId(meterId);
       setError("");
       const payload = {
+        previous_reading: meterForm.previous_reading !== "" ? Number(meterForm.previous_reading) : undefined,
         current_reading: Number(meterForm.current_reading),
-        rate_per_unit: Number(meterForm.rate_per_unit)
+        rate_per_unit: Number(meterForm.rate_per_unit || 15)
       };
       if (meterForm.reading_date) payload.reading_date = meterForm.reading_date;
 
@@ -146,7 +148,7 @@ export default function ElectricityBillingPage() {
         block_number: room.block_number || selectedBlock,
         floor_number: room.floor_number || "",
         room_number: room.room_number,
-        rate_per_unit: Number(meterForm.rate_per_unit || 14)
+        rate_per_unit: Number(meterForm.rate_per_unit || 15)
       };
       const res = await API.post(`/electricity-meters`, meterPayload);
       const newMeter = res.data.data;
@@ -154,8 +156,9 @@ export default function ElectricityBillingPage() {
       setMeters((prev) => [...prev, newMeter]);
       setEditingMeterId(newMeter.id);
       setMeterForm({
+        previous_reading: String(newMeter.previous_reading ?? 0),
         current_reading: "",
-        rate_per_unit: String(newMeter.rate_per_unit || 14),
+        rate_per_unit: String(newMeter.rate_per_unit || 15),
         reading_date: new Date().toISOString().slice(0, 10)
       });
     } catch (err) {
@@ -176,7 +179,7 @@ export default function ElectricityBillingPage() {
       await API.delete(`/electricity-meters/${meterId}`);
       await fetchMeters(selectedBlock);
       setEditingMeterId(null);
-      setMeterForm({ current_reading: "", rate_per_unit: "14" });
+      setMeterForm({ previous_reading: "", current_reading: "", rate_per_unit: "15" });
     } catch (err) {
       setError(err.response?.data?.message || "Failed to delete meter");
     }
@@ -191,7 +194,7 @@ export default function ElectricityBillingPage() {
       await API.post(`/electricity-meters/${meterId}/reset`);
       await fetchMeters(selectedBlock);
       setEditingMeterId(null);
-      setMeterForm({ current_reading: "", rate_per_unit: "14" });
+      setMeterForm({ previous_reading: "", current_reading: "", rate_per_unit: "15" });
     } catch (err) {
       setError(err.response?.data?.message || "Failed to reset meter");
     }
@@ -219,7 +222,7 @@ export default function ElectricityBillingPage() {
             </Select>
           </div>
           <div className="control-note">
-            Default electricity rate is ₹14 per unit. If a room is fully occupied, the charge will be shared across occupants.
+            Default electricity rate is ₹15 per unit. Present Month Reading − Previous Month Reading = Units × ₹15, automatically split by days stayed per occupant.
           </div>
         </div>
 
@@ -285,53 +288,87 @@ export default function ElectricityBillingPage() {
                     <tr>
                       <th>Meter</th>
                       <th>Room</th>
-                      <th>Current</th>
-                      <th>Previous</th>
+                      <th>Previous Reading</th>
+                      <th>Present Reading</th>
                       <th>Units</th>
                       <th>Rate/Unit</th>
                       <th>Last Reading</th>
-                      <th>Charge</th>
-                      <th>Status</th>
+                      <th>Total Charge</th>
+                      <th>Per-Person Split</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {meters.map((meter) => (
+                    {meters.map((meter) => {
+                      const occupants = Array.isArray(meter.occupants) ? meter.occupants : [];
+                      const previewPrev = Number(meterForm.previous_reading || 0);
+                      const previewCurr = Number(meterForm.current_reading || 0);
+                      const previewRate = Number(meterForm.rate_per_unit || 15);
+                      const previewUnits = Math.max(previewCurr - previewPrev, 0);
+                      const previewTotal = previewUnits * previewRate;
+
+                      return (
                       <tr key={meter.id}>
                         <td>{meter.meter_number}</td>
                         <td>Block {meter.block_number} / Room {meter.room_number}</td>
-                        <td>{meter.current_reading || 0}</td>
                         <td>{meter.previous_reading || 0}</td>
+                        <td>{meter.current_reading || 0}</td>
                         <td>{meter.units_consumed || 0}</td>
-                        <td>₹{meter.rate_per_unit || 0}</td>
+                        <td>₹{meter.rate_per_unit || 15}</td>
                         <td>{toDateString(meter.last_reading_date)}</td>
-                        <td>₹{meter.monthly_charge || 0}</td>
-                        <td>{meter.status}</td>
+                        <td><strong>₹{Number(meter.monthly_charge || 0).toLocaleString("en-IN")}</strong></td>
+                        <td>
+                          {occupants.length === 0 ? (
+                            <span style={{ color: "#64748b", fontSize: "12px" }}>No occupants</span>
+                          ) : (
+                            <div style={{ fontSize: "12px", lineHeight: 1.4 }}>
+                              {occupants.map((occ) => (
+                                <div key={occ.id}>
+                                  <strong>{occ.name}</strong>: ₹{Number(occ.electricity_charges || 0).toLocaleString("en-IN")}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </td>
                         <td>
                           {editingMeterId === meter.id ? (
                             <div className="meter-edit-actions">
                               <Input
+                                label="Previous Month Reading"
+                                type="number"
+                                name="previous_reading"
+                                value={meterForm.previous_reading}
+                                onChange={handleMeterChange}
+                                placeholder="Previous reading"
+                              />
+                              <Input
+                                label="Present Month Reading"
                                 type="number"
                                 name="current_reading"
                                 value={meterForm.current_reading}
                                 onChange={handleMeterChange}
-                                placeholder="Current"
+                                placeholder="Present reading"
                               />
                               <Input
+                                label="Rate / Unit (₹)"
                                 type="number"
                                 name="rate_per_unit"
                                 value={meterForm.rate_per_unit}
                                 onChange={handleMeterChange}
-                                placeholder="Rate"
+                                placeholder="15"
                               />
                               <Input
+                                label="Reading Date"
                                 type="date"
                                 name="reading_date"
                                 value={meterForm.reading_date}
                                 onChange={handleMeterChange}
                                 placeholder="Reading Date"
                               />
-                              <div className="help-hint">Reading date sets billing period end; residents charged for days stayed up to this date.</div>
+                              <div className="help-hint">
+                                Preview: <strong>{previewUnits} units</strong> × ₹{previewRate} = <strong>₹{previewTotal.toLocaleString("en-IN")}</strong>
+                                {occupants.length > 0 ? ` (~₹${(previewTotal / occupants.length).toFixed(2)}/person equal, adjusted for mid-month joiners)` : ""}
+                              </div>
                               <Button
                                 type="button"
                                 onClick={() => saveMeterReading(meter.id)}
@@ -364,7 +401,7 @@ export default function ElectricityBillingPage() {
                           )}
                         </td>
                       </tr>
-                    ))}
+                    );})}
                   </tbody>
                 </table>
               )}

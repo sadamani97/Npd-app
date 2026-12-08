@@ -14,6 +14,7 @@ export default function ResidentsListPage() {
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [filterBlock, setFilterBlock] = useState("all");
+  const [filterOccupation, setFilterOccupation] = useState("all");
 
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState(DEFAULT_RESIDENT_FORM);
@@ -69,8 +70,13 @@ export default function ResidentsListPage() {
       filtered = filtered.filter((resident) => resident.block_number === filterBlock);
     }
 
+    // Filter by occupation
+    if (filterOccupation !== "all") {
+      filtered = filtered.filter((resident) => resident.occupation === filterOccupation);
+    }
+
     setFilteredResidents(filtered);
-  }, [residents, searchTerm, filterBlock]);
+  }, [residents, searchTerm, filterBlock, filterOccupation]);
 
   useEffect(() => {
     fetchResidents();
@@ -86,7 +92,7 @@ export default function ResidentsListPage() {
 
   useEffect(() => {
     filterResidents();
-  }, [residents, searchTerm, filterBlock, filterResidents]);
+  }, [residents, searchTerm, filterBlock, filterOccupation, filterResidents]);
 
   const handleVacate = async (e, id) => {
     e.stopPropagation();
@@ -137,6 +143,9 @@ export default function ResidentsListPage() {
   };
 
   const uniqueBlocks = [...new Set(residents.map((r) => r.block_number ? String(r.block_number).trim() : null).filter(Boolean))].sort();
+  const twoWheelerCount = residents.filter((r) => Boolean(r.has_two_wheeler)).length;
+  const totalMonthlyRent = residents.reduce((sum, r) => sum + Number(r.rent_amount || 0), 0);
+  const activatedCount = residents.filter((r) => Boolean(r.is_phone_verified)).length;
 
   if (loading) {
     return (
@@ -155,11 +164,15 @@ export default function ResidentsListPage() {
       <div className="residents-list-container">
         <div className="residents-list-header">
           <div className="header-left">
-            <button onClick={() => navigate("/dashboard")} className="back-btn">
+            <button onClick={() => navigate("/dashboard")} className="back-btn residents-back-btn">
               ← Back to Dashboard
             </button>
-            <h2>👥 Resident Details</h2>
-            <p>Total Residents: {filteredResidents.length}</p>
+            <div>
+              <h2>Resident Directory</h2>
+              <p className="header-subtitle">
+                {filteredResidents.length} of {residents.length} residents · Full profile, room &amp; Google Form records
+              </p>
+            </div>
           </div>
           <div className="header-right">
             <button
@@ -170,39 +183,80 @@ export default function ResidentsListPage() {
                 setShowForm(true);
               }}
             >
-              ➕ Add Resident
+              + Add Resident
             </button>
+          </div>
+        </div>
+
+        {/* Dashboard-style KPI Strip */}
+        <div className="stats-container residents-kpi-grid">
+          <div className="stat-card stat-primary">
+            <div className="stat-icon">👥</div>
+            <div className="stat-content">
+              <div className="stat-value">{residents.length}</div>
+              <div className="stat-label">Total Residents</div>
+            </div>
+          </div>
+          <div className="stat-card stat-info">
+            <div className="stat-icon">✅</div>
+            <div className="stat-content">
+              <div className="stat-value">{activatedCount}</div>
+              <div className="stat-label">Portal Activated</div>
+            </div>
+          </div>
+          <div className="stat-card stat-warning">
+            <div className="stat-icon">🏍️</div>
+            <div className="stat-content">
+              <div className="stat-value">{twoWheelerCount}</div>
+              <div className="stat-label">Two-Wheelers</div>
+            </div>
+          </div>
+          <div className="stat-card stat-success">
+            <div className="stat-icon">₹</div>
+            <div className="stat-content">
+              <div className="stat-value">₹{totalMonthlyRent.toLocaleString("en-IN")}</div>
+              <div className="stat-label">Monthly Rent Roll</div>
+            </div>
           </div>
         </div>
 
         {error && <div className="error-message">{error}</div>}
 
-        {/* Filters */}
+        {/* Compact Filters Bar */}
         <div className="residents-filters">
-          <div className="filter-group">
+          <div className="residents-filter-dropdowns">
+            <div className="filter-group">
+              <select value={filterBlock} onChange={(e) => setFilterBlock(e.target.value)} aria-label="Filter by block">
+                <option value="all">All Blocks</option>
+                {uniqueBlocks.map((block) => (
+                  <option key={block} value={block}>
+                    Block {block}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="filter-group">
+              <select value={filterOccupation} onChange={(e) => setFilterOccupation(e.target.value)} aria-label="Filter by occupation">
+                <option value="all">All Occupations</option>
+                <option value="STUDYING">Studying</option>
+                <option value="WORKING">Working</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="filter-group filter-search">
             <input
               type="text"
-              placeholder="Search by name, phone, or email..."
+              placeholder="Search by name, phone, email, Aadhaar, or bike #..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="search-input"
             />
           </div>
-
-          <div className="filter-group">
-            <label>Block:</label>
-            <select value={filterBlock} onChange={(e) => setFilterBlock(e.target.value)}>
-              <option value="all">All Blocks</option>
-              {uniqueBlocks.map((block) => (
-                <option key={block} value={block}>
-                  Block {block}
-                </option>
-              ))}
-            </select>
-          </div>
         </div>
 
-        {/* Residents List */}
+        {/* Residents Table */}
         {filteredResidents.length === 0 ? (
           <div className="empty-state">
             <p>No residents found matching your filters.</p>
@@ -212,12 +266,10 @@ export default function ResidentsListPage() {
             <table className="residents-table">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Block</th>
+                  <th>Resident</th>
                   <th>Room</th>
-                  <th>Phone</th>
-                  <th>Email</th>
-                  <th>Join Date</th>
+                  <th>Contact</th>
+                  <th>Occupation / Stay</th>
                   <th>Rent</th>
                   <th>Status</th>
                   <th>Actions</th>
@@ -228,30 +280,51 @@ export default function ResidentsListPage() {
                   <tr
                     key={resident.id}
                     onClick={() =>
-                      navigate(
-                        `/room/${resident.block_number}/${resident.room_number}`
-                      )
+                      navigate(`/edit-resident/${resident.id}`, {
+                        state: { resident }
+                      })
                     }
                     style={{ cursor: "pointer" }}
                   >
                     <td className="name-cell">
-                      <strong>{resident.name}</strong>
+                      <div className="resident-identity-cell">
+                        <div className="resident-avatar-mini">
+                          {resident.photo ? (
+                            <img src={resident.photo} alt={resident.name} />
+                          ) : (
+                            (resident.name || "R").slice(0, 2).toUpperCase()
+                          )}
+                        </div>
+                        <div>
+                          <strong>{resident.name}</strong>
+                          <div className="resident-sub-meta">
+                            {resident.application_number ? `#${resident.application_number}` : `ID-${resident.id}`}
+                            {resident.blood_group ? ` · ${resident.blood_group}` : ""}
+                            {resident.bike_number ? ` · 🏍️ ${resident.bike_number}` : ""}
+                          </div>
+                        </div>
+                      </div>
                     </td>
                     <td className="block-cell">
                       <span className="block-badge">
-                        Block {resident.block_number || "N/A"}
+                        {resident.block_number ? `B${resident.block_number}` : "—"} · {resident.room_number || "Unassigned"}
                       </span>
+                      <div className="resident-sub-meta">
+                        {resident.room_type?.replace("_", " ") || ""} {resident.ac_status ? `· ${resident.ac_status}` : ""}
+                      </div>
                     </td>
-                    <td>Room {resident.room_number || "-"}</td>
-                    <td>{resident.phone}</td>
-                    <td>{resident.email}</td>
                     <td>
-                      {resident.join_date
-                        ? new Date(resident.join_date).toLocaleDateString()
-                        : "N/A"}
+                      <div>{resident.phone || "—"}</div>
+                      <div className="resident-sub-meta">{resident.email || "—"}</div>
+                    </td>
+                    <td>
+                      <div>{resident.reason_for_stay || resident.occupation || "—"}</div>
+                      <div className="resident-sub-meta">
+                        {resident.institution_or_company || resident.company_name || resident.college_name || "—"}
+                      </div>
                     </td>
                     <td className="rent-cell">
-                      ₹{resident.rent_amount || 0}
+                      ₹{Number(resident.rent_amount || 0).toLocaleString("en-IN")}
                     </td>
                     <td>
                       <span className={`status-badge status-${resident.status?.toLowerCase()}`}>

@@ -186,6 +186,7 @@ export const addUser = async (req, res) => {
       ac_status: normalizedAcStatus,
       ...cleanedOtherData,
       ...uploadedImages,
+      join_date: cleanedOtherData.join_date ? new Date(cleanedOtherData.join_date) : new Date(),
       hostel_id: req.user.hostel_id || otherData.hostel_id || null,
       status: "ACTIVE"
     });
@@ -217,7 +218,7 @@ export const addUser = async (req, res) => {
           meter.previous_reading = prev;
           meter.current_reading = readingVal;
           meter.units_consumed = units >= 0 ? units : 0;
-          meter.monthly_charge = meter.units_consumed * (meter.rate_per_unit || 14.00);
+          meter.monthly_charge = meter.units_consumed * (meter.rate_per_unit || 15.00);
           meter.last_reading_date = new Date();
           await meter.save();
         } else {
@@ -235,7 +236,7 @@ export const addUser = async (req, res) => {
             units_consumed: 0,
             monthly_charge: 0,
             last_reading_date: new Date(),
-            rate_per_unit: 14.00,
+            rate_per_unit: 15.00,
             status: "ACTIVE"
           });
         }
@@ -539,7 +540,7 @@ export const updateUser = async (req, res) => {
           meter.previous_reading = prev;
           meter.current_reading = readingVal;
           meter.units_consumed = units >= 0 ? units : 0;
-          meter.monthly_charge = meter.units_consumed * (meter.rate_per_unit || 14.00);
+          meter.monthly_charge = meter.units_consumed * (meter.rate_per_unit || 15.00);
           meter.last_reading_date = new Date();
           await meter.save();
         } else {
@@ -557,7 +558,7 @@ export const updateUser = async (req, res) => {
             units_consumed: 0,
             monthly_charge: 0,
             last_reading_date: new Date(),
-            rate_per_unit: 14.00,
+            rate_per_unit: 15.00,
             status: "ACTIVE"
           });
         }

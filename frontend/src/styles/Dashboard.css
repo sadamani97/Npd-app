@@ -825,7 +825,7 @@
 
 @media (max-width: 480px) {
   .main-content {
-    padding: 12px;
+    padding: calc(var(--header-height, 64px) + 10px) 10px 16px;
   }
 
   .dashboard-header h2 {
