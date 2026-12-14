@@ -13,13 +13,17 @@ export const AuthProvider = ({ children }) => {
     loadStoredAuth();
   }, []);
 
+  const isResidentRole = (role) => String(role || '').toUpperCase() === 'USER';
+
   const loadStoredAuth = async () => {
     try {
       const storedToken = await storage.getToken();
       const storedUser = await storage.getUser();
-      if (storedToken && storedUser) {
+      if (storedToken && storedUser && isResidentRole(storedUser.role)) {
         setToken(storedToken);
         setUser(storedUser);
+      } else if (storedToken || storedUser) {
+        await storage.clearAll();
       }
     } catch (e) {
       console.error('Failed to load stored auth state', e);
@@ -32,10 +36,17 @@ export const AuthProvider = ({ children }) => {
     try {
       const res = await axiosInstance.post('/auth/login', { email, password });
       const { token: userToken, user: userData } = res.data;
-      
+
+      if (!isResidentRole(userData?.role)) {
+        return {
+          success: false,
+          error: 'This mobile app is for hostel residents only. Please use the web portal for admin access.',
+        };
+      }
+
       await storage.setToken(userToken);
       await storage.setUser(userData);
-      
+
       setToken(userToken);
       setUser(userData);
       return { success: true, user: userData };

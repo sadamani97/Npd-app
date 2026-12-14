@@ -4,11 +4,11 @@ import { NavigationContainer } from '@react-navigation/native';
 import { AuthContext } from '../context/AuthContext';
 import AuthNavigator from './AuthNavigator';
 import UserTabNavigator from './UserTabNavigator';
-import AdminTabNavigator from './AdminTabNavigator';
 import { COLORS } from '../styles/theme';
 
 export default function AppNavigator() {
-  const { token, loading, isAdmin } = useContext(AuthContext);
+  const { token, user, loading } = useContext(AuthContext);
+  const isResident = token && String(user?.role || '').toUpperCase() === 'USER';
 
   if (loading) {
     return (
@@ -20,13 +20,7 @@ export default function AppNavigator() {
 
   return (
     <NavigationContainer>
-      {!token ? (
-        <AuthNavigator />
-      ) : isAdmin ? (
-        <AdminTabNavigator />
-      ) : (
-        <UserTabNavigator />
-      )}
+      {!isResident ? <AuthNavigator /> : <UserTabNavigator />}
     </NavigationContainer>
   );
 }

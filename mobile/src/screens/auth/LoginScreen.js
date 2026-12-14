@@ -11,24 +11,35 @@ import {
   ScrollView,
 } from 'react-native';
 import { AuthContext } from '../../context/AuthContext';
-import { COLORS, SPACING, SHADOWS } from '../../styles/theme';
+import { COLORS, SPACING } from '../../styles/theme';
 
 export default function LoginScreen({ navigation }) {
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const { login } = useContext(AuthContext);
 
+  const validate = () => {
+    const val = identifier.trim();
+    if (!val) return 'Email or Phone Number is required';
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
+    const isPhone = /^\d{10}$/.test(val.replace(/\D/g, ''));
+    if (!isEmail && !isPhone) return 'Must be a valid email or a 10-digit phone number';
+    if (!password || password.length < 6) return 'Password must be at least 6 characters';
+    return '';
+  };
+
   const handleLogin = async () => {
-    if (!email || !password) {
-      setError('Please fill in all fields');
+    const validationErr = validate();
+    if (validationErr) {
+      setError(validationErr);
       return;
     }
     setError('');
     setLoading(true);
-    const result = await login(email, password);
+    const result = await login(identifier.trim(), password);
     setLoading(false);
     if (!result.success) {
       setError(result.error);
@@ -40,22 +51,34 @@ export default function LoginScreen({ navigation }) {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.container}
     >
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View className="header" style={styles.header}>
-          <Text style={styles.logoText}>Npd Hostel</Text>
-          <Text style={styles.subtitle}>Sign in to your account</Text>
-        </View>
+      {/* Decorative Ambient Orbs matching Auth.css */}
+      <View style={[styles.orb, styles.orbTopLeft]} pointerEvents="none" />
+      <View style={[styles.orb, styles.orbBottomRight]} pointerEvents="none" />
 
+      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <View style={styles.card}>
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          <View style={styles.header}>
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>🏠 RESIDENT PORTAL</Text>
+            </View>
+            <Text style={styles.title}>Hostel Management</Text>
+            <Text style={styles.subtitle}>Sign in to your resident account</Text>
+          </View>
+
+          {error ? (
+            <View style={styles.alertDanger}>
+              <Text style={styles.alertDangerText}>{error}</Text>
+            </View>
+          ) : null}
 
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>Email Address</Text>
+            <Text style={styles.label}>Email or Phone Number</Text>
             <TextInput
               style={styles.input}
-              placeholder="user@example.com"
-              value={email}
-              onChangeText={setEmail}
+              placeholder="Enter email or 10-digit phone"
+              placeholderTextColor="#64748B"
+              value={identifier}
+              onChangeText={setIdentifier}
               keyboardType="email-address"
               autoCapitalize="none"
             />
@@ -65,7 +88,8 @@ export default function LoginScreen({ navigation }) {
             <Text style={styles.label}>Password</Text>
             <TextInput
               style={styles.input}
-              placeholder="••••••••"
+              placeholder="Enter password"
+              placeholderTextColor="#64748B"
               value={password}
               onChangeText={setPassword}
               secureTextEntry
@@ -73,7 +97,7 @@ export default function LoginScreen({ navigation }) {
           </View>
 
           <TouchableOpacity
-            style={styles.button}
+            style={[styles.button, loading && styles.buttonDisabled]}
             onPress={handleLogin}
             disabled={loading}
           >
@@ -84,39 +108,12 @@ export default function LoginScreen({ navigation }) {
             )}
           </TouchableOpacity>
 
-          <View style={styles.demoBox}>
-            <Text style={styles.demoTitle}>Quick Fill Demo Logins:</Text>
-            <View style={styles.demoBtnRow}>
-              <TouchableOpacity
-                style={[styles.demoBtn, { backgroundColor: '#8B5CF6' }]}
-                onPress={() => {
-                  setEmail('admin@hostel.com');
-                  setPassword('admin123');
-                }}
-              >
-                <Text style={styles.demoBtnText}>👨‍✈️ Fill Admin</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.demoBtn, { backgroundColor: '#10B981' }]}
-                onPress={() => {
-                  setEmail('user@hostel.com');
-                  setPassword('user1234');
-                }}
-              >
-                <Text style={styles.demoBtnText}>👨‍👩‍👧‍👦 Fill User</Text>
-              </TouchableOpacity>
-            </View>
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>New resident? </Text>
+            <TouchableOpacity onPress={() => navigation.navigate('Signup')}>
+              <Text style={styles.footerLink}>Activate Resident Account</Text>
+            </TouchableOpacity>
           </View>
-
-          <TouchableOpacity
-            style={styles.secondaryButton}
-            onPress={() => navigation.navigate('Signup')}
-          >
-            <Text style={styles.secondaryButtonText}>
-              Don't have an account? Sign Up
-            </Text>
-          </TouchableOpacity>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -124,42 +121,97 @@ export default function LoginScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
-  scrollContent: { flexGrow: 1, justifyContent: 'center', padding: SPACING.lg },
-  header: { alignItems: 'center', marginBottom: SPACING.xl },
-  logoText: { fontSize: 32, fontWeight: 'bold', color: COLORS.primary },
-  subtitle: { fontSize: 16, color: COLORS.textSecondary, marginTop: SPACING.xs },
-  card: {
-    backgroundColor: COLORS.surface,
-    padding: SPACING.lg,
-    borderRadius: 16,
-    ...SHADOWS.medium,
+  container: { flex: 1, backgroundColor: COLORS.authBg },
+  orb: {
+    position: 'absolute',
+    borderRadius: 200,
+    opacity: 0.35,
   },
-  inputGroup: { marginBottom: SPACING.md },
-  label: { fontSize: 14, fontWeight: '600', color: COLORS.textPrimary, marginBottom: SPACING.xs },
-  input: {
-    backgroundColor: COLORS.inputBg,
-    borderRadius: 8,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 12,
-    fontSize: 15,
+  orbTopLeft: {
+    width: 280,
+    height: 280,
+    backgroundColor: '#38BDF8',
+    top: -90,
+    left: -80,
+  },
+  orbBottomRight: {
+    width: 300,
+    height: 300,
+    backgroundColor: '#6366F1',
+    bottom: -110,
+    right: -80,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    padding: SPACING.lg,
+  },
+  card: {
+    backgroundColor: COLORS.authCardBg,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: COLORS.authCardBorder,
+    borderRadius: 22,
+    padding: SPACING.lg,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.45,
+    shadowRadius: 24,
+    elevation: 10,
+  },
+  header: { alignItems: 'center', marginBottom: SPACING.lg },
+  badge: {
+    backgroundColor: 'rgba(99, 102, 241, 0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(129, 140, 248, 0.4)',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 20,
+    marginBottom: 12,
+  },
+  badgeText: { color: '#C7D2FE', fontSize: 11, fontWeight: '700', letterSpacing: 0.8 },
+  title: { fontSize: 26, fontWeight: '800', color: '#F8FAFC', textAlign: 'center' },
+  subtitle: { fontSize: 14, color: '#94A3B8', marginTop: 4, textAlign: 'center' },
+  alertDanger: {
+    backgroundColor: 'rgba(239, 68, 68, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(248, 113, 113, 0.45)',
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: SPACING.md,
+  },
+  alertDangerText: { color: '#FCA5A5', fontSize: 13, textAlign: 'center', fontWeight: '600' },
+  inputGroup: { marginBottom: SPACING.md },
+  label: { fontSize: 13, fontWeight: '600', color: '#CBD5E1', marginBottom: 6 },
+  input: {
+    backgroundColor: 'rgba(15, 23, 42, 0.9)',
+    borderRadius: 10,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 13,
+    fontSize: 15,
+    color: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: 'rgba(148, 163, 184, 0.28)',
   },
   button: {
     backgroundColor: COLORS.primary,
-    paddingVertical: 14,
-    borderRadius: 8,
+    paddingVertical: 15,
+    borderRadius: 12,
     alignItems: 'center',
-    marginTop: SPACING.md,
+    marginTop: SPACING.sm,
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 6,
   },
-  buttonText: { color: COLORS.textLight, fontSize: 16, fontWeight: '600' },
-  secondaryButton: { marginTop: SPACING.md, alignItems: 'center' },
-  secondaryButtonText: { color: COLORS.primary, fontSize: 14, fontWeight: '500' },
-  errorText: { color: COLORS.danger, marginBottom: SPACING.md, textAlign: 'center' },
-  demoBox: { marginTop: SPACING.lg, padding: SPACING.sm, backgroundColor: '#F4F5FB', borderRadius: 10 },
-  demoTitle: { fontSize: 12, fontWeight: '700', color: COLORS.textSecondary, marginBottom: 8, textAlign: 'center' },
-  demoBtnRow: { flexDirection: 'row', gap: 8 },
-  demoBtn: { flex: 1, paddingVertical: 10, borderRadius: 8, alignItems: 'center' },
-  demoBtnText: { color: '#FFF', fontWeight: 'bold', fontSize: 12 },
+  buttonDisabled: { opacity: 0.7 },
+  buttonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+  footer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: SPACING.lg,
+  },
+  footerText: { color: '#94A3B8', fontSize: 13 },
+  footerLink: { color: '#38BDF8', fontSize: 13, fontWeight: '700' },
 });

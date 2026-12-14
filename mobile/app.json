@@ -7,10 +7,12 @@
     "userInterfaceStyle": "light",
     "platforms": ["ios", "android", "web"],
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.npdhostel.resident"
     },
     "android": {
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#ffffff",
+      "package": "com.npdhostel.resident"
     },
     "plugins": [
       "expo-asset",
